@@ -1,0 +1,370 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Student Offence & Demerit Tracking System</title>
+<style>
+body {
+  font-family: Arial, sans-serif;
+  margin: 0; padding: 0;
+  background: #f5f7fa;
+  color: #333;
+}
+header {
+  background: #4a90e2;
+  color: white;
+  padding: 1em;
+  text-align: center;
+}
+.container {
+  padding: 1em;
+  max-width: 1000px;
+  margin: auto;
+}
+.card {
+  background: white;
+  box-shadow: 0 2px 4px rgba(0,0,0,0.1);
+  border-radius: 8px;
+  padding: 1em;
+  margin-bottom: 1em;
+}
+input, select, button {
+  width: 100%;
+  padding: .6em;
+  margin-top: .5em;
+  border: 1px solid #ccc;
+  border-radius: 4px;
+  font-size: 1em;
+}
+button {
+  background: #4a90e2;
+  color: white;
+  border: none;
+  cursor: pointer;
+}
+button:hover {
+  background: #357ab7;
+}
+h2, h3 {
+  margin-top: 0;
+}
+.navbar {
+  display: flex;
+  justify-content: space-around;
+  background: #eee;
+  padding: .5em 0;
+}
+.navbar button {
+  width: auto;
+  padding: .5em 1em;
+  font-size: .9em;
+  background: #4a90e2;
+  color: white;
+  border-radius: 4px;
+}
+.navbar button:hover {
+  background: #357ab7;
+}
+.hidden {
+  display: none;
+}
+.table {
+  width: 100%;
+  border-collapse: collapse;
+}
+.table th, .table td {
+  padding: .5em;
+  border-bottom: 1px solid #ddd;
+}
+.badge {
+  display: inline-block;
+  background: gold;
+  color: black;
+  padding: 0.2em 0.5em;
+  border-radius: 4px;
+  font-weight: bold;
+}
+@media(max-width:700px){
+  .navbar { flex-direction: column; }
+}
+canvas { width:100%; max-height:300px; background:#fafafa; margin-top:1em; }
+</style>
+</head>
+<body>
+
+<header>
+  <h1>Student Offence & Demerit Tracking System</h1>
+</header>
+
+<div class="navbar">
+  <button onclick="showSection('loginSection')">LDP Login</button>
+  <button onclick="showSection('ldpSection')">LDP Dashboard</button>
+  <button onclick="showSection('adminSection')">Admin Panel</button>
+</div>
+
+<div class="container">
+
+  <!-- LOGIN -->
+  <div id="loginSection" class="card">
+    <h2>LDP Login</h2>
+    <label>Enter LDP Unique Code:</label>
+    <input type="text" id="ldpLoginCode" placeholder="e.g. LDP123">
+    <button onclick="ldpLogin()">Login</button>
+    <p id="loginMsg"></p>
+  </div>
+
+  <!-- LDP DASHBOARD -->
+  <div id="ldpSection" class="card hidden">
+    <h2 id="ldpWelcome"></h2>
+    <div class="card">
+      <h3>Add Student Offence</h3>
+      <label>Student Code</label>
+      <input id="studentCode" oninput="previewStudentName()" placeholder="Enter student code">
+      <p>Student Name: <span id="studentNamePreview">—</span></p>
+      <label>Offence Type</label>
+      <select id="offenceType">
+        <option value="">Select offence</option>
+        <option>Late to class</option>
+        <option>No homework</option>
+        <option>Uniform violation</option>
+      </select>
+      <label>Custom Offence (optional)</label>
+      <input id="customOffence" placeholder="Enter custom offence if any">
+      <label>Demerit Points</label>
+      <input id="demeritPoints" type="number" min="1" placeholder="e.g. 2">
+      <button onclick="addOffence()">Add Offence</button>
+      <p id="ldpMessage"></p>
+    </div>
+
+    <div class="card">
+      <h3>Offence History</h3>
+      <div id="offenceHistory"></div>
+    </div>
+  </div>
+
+  <!-- ADMIN PANEL -->
+  <div id="adminSection" class="hidden">
+    <div class="card">
+      <h2>Admin Panel</h2>
+      <h3>LDP Management</h3>
+      <input id="ldpName" placeholder="LDP Name">
+      <input id="ldpCode" placeholder="Unique Code">
+      <button onclick="addLDP()">Add LDP</button>
+      <table class="table" id="ldpTable"></table>
+    </div>
+
+    <div class="card">
+      <h3>Student Management</h3>
+      <input id="studentName" placeholder="Student Name">
+      <input id="studentCodeAdmin" placeholder="Unique Code">
+      <select id="studentHomeroomSel"></select>
+      <button onclick="addStudent()">Add Student</button>
+      <input id="studentSearch" placeholder="Search student" oninput="listStudents()">
+      <table class="table" id="studentTable"></table>
+    </div>
+
+    <div class="card">
+      <h3>Homerooms</h3>
+      <input id="homeroomName" placeholder="Homeroom (e.g. 4A)">
+      <button onclick="addHomeroom()">Add Homeroom</button>
+      <ul id="homeroomList"></ul>
+    </div>
+
+    <div class="card">
+      <h3>Top Homerooms by Offences</h3>
+      <table class="table" id="homeroomRanking"></table>
+      <canvas id="barChart"></canvas>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* ---------- Local Data Handling ---------- */
+let data = {
+  LDPs: [],
+  students: [],
+  homerooms: []
+};
+
+function saveData() {
+  localStorage.setItem('offenceSysData', JSON.stringify(data));
+}
+function loadData() {
+  const stored = localStorage.getItem('offenceSysData');
+  if (stored) data = JSON.parse(stored);
+}
+loadData();
+updateHomeroomSelect();
+
+/* ---------- UI Navigation ---------- */
+function showSection(id) {
+  document.querySelectorAll('.container > .card').forEach(s=>s.classList.add('hidden'));
+  document.getElementById(id).classList.remove('hidden');
+  if (id==='adminSection'){listLDPs(); listStudents(); listHomerooms(); showRanking();}
+  if (id==='ldpSection'){renderOffenceHistory();}
+}
+
+/* ---------- LDP Login ---------- */
+let currentLDP = null;
+
+function ldpLogin() {
+  const code = document.getElementById('ldpLoginCode').value.trim();
+  const ldp = data.LDPs.find(l=>l.code===code);
+  const msg = document.getElementById('loginMsg');
+  if (!ldp) {
+    msg.textContent = "Invalid code!";
+    return;
+  }
+  currentLDP = ldp;
+  document.getElementById('ldpWelcome').textContent = "Welcome, " + ldp.name;
+  msg.textContent = "";
+  showSection('ldpSection');
+}
+
+/* ---------- LDP Actions ---------- */
+function previewStudentName() {
+  const code = document.getElementById('studentCode').value.trim();
+  const s = data.students.find(x=>x.code===code);
+  document.getElementById('studentNamePreview').textContent = s ? s.name : "Not found";
+}
+
+function addOffence() {
+  const code = document.getElementById('studentCode').value.trim();
+  const std = data.students.find(s=>s.code===code);
+  const type = document.getElementById('offenceType').value;
+  const custom = document.getElementById('customOffence').value.trim();
+  const points = parseInt(document.getElementById('demeritPoints').value);
+  const msg = document.getElementById('ldpMessage');
+
+  if (!std) {msg.textContent="Invalid student code.";return;}
+  if (!points || points<=0) {msg.textContent="Enter valid demerit points.";return;}
+
+  const offenceText = custom || type;
+  if (!offenceText){msg.textContent="Please select or enter an offence.";return;}
+
+  if(!confirm(`Add offence '${offenceText}' (${points} points) for ${std.name}?`)) return;
+
+  const off = {
+    description: offenceText,
+    points,
+    date: new Date().toLocaleString(),
+    addedByName: currentLDP ? currentLDP.name : "Admin",
+    addedByRole: currentLDP ? "LDP" : "Admin"
+  };
+  std.offences = std.offences || [];
+  std.offences.push(off);
+  saveData();
+  msg.textContent="Offence successfully recorded";
+  renderOffenceHistory();
+}
+
+/* ---------- Offence History ---------- */
+function renderOffenceHistory() {
+  const el = document.getElementById('offenceHistory');
+  let html = `<table class="table"><tr><th>Student</th><th>Offence</th><th>Pts</th><th>Date</th><th>Added By</th></tr>`;
+  data.students.forEach(s=>{
+    (s.offences||[]).forEach(o=>{
+      html+=`<tr><td>${s.name}</td><td>${o.description}</td><td>${o.points}</td><td>${o.date}</td><td>${o.addedByName} (${o.addedByRole})</td></tr>`;
+    });
+  });
+  html+=`</table>`;
+  el.innerHTML = html;
+}
+
+/* ---------- Admin Panel ---------- */
+function addLDP() {
+  const name = document.getElementById('ldpName').value.trim();
+  const code = document.getElementById('ldpCode').value.trim();
+  if (!name || !code){alert('Enter name and code');return;}
+  if (data.LDPs.find(l=>l.code===code)){alert('Code exists');return;}
+  data.LDPs.push({name, code});
+  saveData();
+  listLDPs();
+}
+function listLDPs(){
+  const t = document.getElementById('ldpTable');
+  let html = "<tr><th>Name</th><th>Code</th><th>Action</th></tr>";
+  data.LDPs.forEach((l,i)=>{
+    html+=`<tr><td>${l.name}</td><td>${l.code}</td><td><button onclick="deleteLDP(${i})">Delete</button></td></tr>`;
+  });
+  t.innerHTML = html;
+}
+function deleteLDP(i){ if(confirm('Delete LDP?')){ data.LDPs.splice(i,1); saveData(); listLDPs(); } }
+
+function updateHomeroomSelect(){
+  const sel = document.getElementById('studentHomeroomSel');
+  if(!sel) return;
+  sel.innerHTML = data.homerooms.map(h=>`<option value="${h}">${h}</option>`).join('');
+}
+
+function addStudent(){
+  const name = document.getElementById('studentName').value.trim();
+  const code = document.getElementById('studentCodeAdmin').value.trim();
+  const homeroom = document.getElementById('studentHomeroomSel').value;
+  if(!name||!code||!homeroom){alert('Fill all fields');return;}
+  if(data.students.find(s=>s.code===code)){alert('Code exists');return;}
+  data.students.push({name, code, homeroom, offences:[]});
+  saveData(); listStudents();
+}
+function listStudents(){
+  const t = document.getElementById('studentTable');
+  const filter = document.getElementById('studentSearch').value.trim().toLowerCase();
+  let html = "<tr><th>Name</th><th>Code</th><th>Homeroom</th><th>Offences</th></tr>";
+  data.students.filter(s=>s.name.toLowerCase().includes(filter))
+    .forEach(s=>{
+      const count = s.offences ? s.offences.length : 0;
+      html+=`<tr><td>${s.name}</td><td>${s.code}</td><td>${s.homeroom}</td><td>${count}</td></tr>`;
+    });
+  t.innerHTML = html;
+}
+
+function addHomeroom(){
+  const name = document.getElementById('homeroomName').value.trim();
+  if(!name){alert('Enter homeroom name');return;}
+  if(data.homerooms.includes(name)){alert('Homeroom exists');return;}
+  data.homerooms.push(name);
+  saveData(); listHomerooms(); updateHomeroomSelect();
+}
+function listHomerooms(){
+  const ul = document.getElementById('homeroomList');
+  ul.innerHTML = data.homerooms.map(h=>`<li>${h}</li>`).join('');
+}
+
+/* ---------- Homeroom Ranking ---------- */
+function showRanking(){
+  const rankTable = document.getElementById('homeroomRanking');
+  let counts = data.homerooms.map(h=>{
+    const total = data.students.filter(s=>s.homeroom===h)
+        .reduce((sum,s)=>sum+(s.offences?s.offences.length:0),0);
+    return {h,total};
+  }).sort((a,b)=>b.total-a.total);
+  let html="<tr><th>Rank</th><th>Homeroom</th><th>Total Offences</th></tr>";
+  counts.forEach((c,i)=>{
+    html+=`<tr><td>${i+1}</td><td>${c.h} ${i==0&&c.total>0?'<span class="badge">Highest Cases</span>':''}</td><td>${c.total}</td></tr>`;
+  });
+  rankTable.innerHTML = html;
+  drawBarChart(counts);
+}
+
+/* ---------- Basic JS Bar Chart ---------- */
+function drawBarChart(dataArr){
+  const canvas=document.getElementById('barChart');
+  const ctx=canvas.getContext('2d');
+  ctx.clearRect(0,0,canvas.width,canvas.height);
+  const max = Math.max(1,...dataArr.map(d=>d.total));
+  const barWidth = canvas.width / (dataArr.length*1.5);
+  dataArr.forEach((d,i)=>{
+    const x = (i+1)*barWidth*1.5 - barWidth;
+    const h = (d.total/max)*(canvas.height-30);
+    ctx.fillStyle = i==0?"gold":"#4a90e2";
+    ctx.fillRect(x, canvas.height-h-20, barWidth, h);
+    ctx.fillStyle="#000";
+    ctx.fillText(d.h, x, canvas.height-5);
+  });
+}
+</script>
+
+</body>
+</html>
